@@ -1,68 +1,47 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ai, hasServerGeminiKey } from '@/lib/gemini';
 import { normalizeRiskLevel, splitDataUrl } from '@/lib/security-logic';
-import type { AnalysisResult, MatchType } from '@/lib/types';
+import { buildShortVoicePhrase } from '@/lib/relay';
+import type { MatchType } from '@/lib/types';
 
 interface KnownPersonPayload {
   name: string;
-  role: string;
-  visualNotes: string;
   photoDataUrl?: string;
 }
 
 interface AnalyzeRequestBody {
   imageDataUrl?: string;
   cameraName?: string;
-  customPrompt?: string;
   knownPeople?: KnownPersonPayload[];
 }
 
 const ANALYSIS_SCHEMA = {
   type: 'object',
   properties: {
-    personDetected: {
-      type: 'boolean',
-      description: 'Vrai si au moins une personne ou silhouette humaine est visible.',
-    },
+    personDetected: { type: 'boolean' },
     matchType: {
       type: 'string',
-      description: 'known si la personne correspond à un proche connu, unknown si inconnue, none si personne n’est présent.',
+      description: 'known si proche reconnu, unknown si personne inconnue, none si personne absent.',
     },
     matchedPersonName: {
       type: 'string',
-      description: 'Nom exact du proche reconnu si matchType vaut known, sinon chaîne vide.',
-    },
-    summary: {
-      type: 'string',
-      description: 'Description factuelle courte et claire en français (1 à 2 phrases) de ce qui apparaît sur la caméra.',
-    },
-    suspiciousSigns: {
-      type: 'array',
-      items: { type: 'string' },
-      description: 'Liste concise des éléments suspects ou notables observés (0 à 4 éléments).',
+      description: 'Prénom exact du proche reconnu si matchType vaut known, sinon chaîne vide.',
     },
     riskLevel: {
       type: 'string',
-      description: 'normal, attention ou critique selon le risque réel observé.',
+      description: 'normal, attention ou critique.',
     },
-    voiceMessage: {
+    voicePhrase: {
       type: 'string',
-      description: 'Message vocal court et naturel en français (12 à 25 mots max), pensé pour être lu immédiatement à voix haute sur un téléphone.',
-    },
-    recommendedAction: {
-      type: 'string',
-      description: 'Conseil pratique immédiat en une phrase courte en français.',
+      description: 'Phrase très courte en français (4 à 8 mots max), ex. "Sophie est à la porte." ou "Inconnu devant Portail."',
     },
   },
   required: [
     'personDetected',
     'matchType',
     'matchedPersonName',
-    'summary',
-    'suspiciousSigns',
     'riskLevel',
-    'voiceMessage',
-    'recommendedAction',
+    'voicePhrase',
   ],
 };
 
@@ -77,10 +56,7 @@ function normalizeMatchType(raw: unknown): MatchType {
 export async function POST(req: NextRequest) {
   if (!hasServerGeminiKey()) {
     return NextResponse.json(
-      {
-        error:
-          'Le service d’analyse n’est pas configuré. Vérifiez la clé dans les paramètres Secrets.',
-      },
+      { error: 'Service IA non configuré.' },
       { status: 503 }
     );
   }
@@ -89,63 +65,42 @@ export async function POST(req: NextRequest) {
   try {
     body = (await req.json()) as AnalyzeRequestBody;
   } catch {
-    return NextResponse.json(
-      { error: 'Requête invalide.' },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: 'Requête invalide.' }, { status: 400 });
   }
 
-  const imageDataUrl = body.imageDataUrl ?? '';
-  const parsedImage = splitDataUrl(imageDataUrl);
+  const parsedImage = splitDataUrl(body.imageDataUrl ?? '');
   if (!parsedImage) {
-    return NextResponse.json(
-      { error: 'Image caméra manquante ou format invalide.' },
-      { status: 400 }
-    );
+    return NextResponse.json({ error: 'Image invalide.' }, { status: 400 });
   }
 
-  if (parsedImage.base64.length > 8_000_000) {
-    return NextResponse.json(
-      { error: 'Image trop volumineuse. Réessayez avec une capture plus légère.' },
-      { status: 413 }
-    );
+  if (parsedImage.base64.length > 7_000_000) {
+    return NextResponse.json({ error: 'Image trop lourde.' }, { status: 413 });
   }
 
   const cameraName =
-    typeof body.cameraName === 'string' && body.cameraName.trim().length > 0
-      ? body.cameraName.trim().slice(0, 80)
-      : 'Caméra Hik-Connect';
+    typeof body.cameraName === 'string' && body.cameraName.trim()
+      ? body.cameraName.trim().slice(0, 60)
+      : 'la porte';
 
   const knownPeople = Array.isArray(body.knownPeople)
-    ? body.knownPeople.slice(0, 12)
+    ? body.knownPeople.slice(0, 10)
     : [];
 
-  const knownDirectoryLines =
-    knownPeople.length > 0
-      ? knownPeople
-          .map(
-            (p, idx) =>
-              `${idx + 1}. ${p.name.slice(0, 60)} (${(p.role || 'Proche').slice(0, 40)}) : ${(p.visualNotes || 'Pas de notes visuelles').slice(0, 220)}`
-          )
-          .join('\n')
-      : 'Aucun proche enregistré pour le moment.';
-
-  const contentBlocks: Array<
+  const blocks: Array<
     | { type: 'text'; text: string }
     | { type: 'image'; mime_type: string; data: string }
   > = [];
 
-  // Include up to 3 saved reference portraits so Gemini can compare directly
   let refCount = 0;
   for (const person of knownPeople) {
-    if (refCount >= 3 || !person.photoDataUrl) continue;
+    if (refCount >= 4 || !person.photoDataUrl) continue;
     const refImg = splitDataUrl(person.photoDataUrl);
     if (refImg && refImg.base64.length < 2_500_000) {
-      contentBlocks.push({
+      blocks.push({
         type: 'text',
-        text: `Photo de référence du proche connu "${person.name}" (${person.role || 'Proche'}) :`,
+        text: `Proche : ${person.name.slice(0, 40)}`,
       });
-      contentBlocks.push({
+      blocks.push({
         type: 'image',
         mime_type: refImg.mimeType,
         data: refImg.base64,
@@ -154,16 +109,16 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const customPrompt =
-    typeof body.customPrompt === 'string' && body.customPrompt.trim().length > 0
-      ? `\nConsigne spécifique pour cette caméra : ${body.customPrompt.trim().slice(0, 300)}`
-      : '';
+  const namesList =
+    knownPeople.length > 0
+      ? knownPeople.map((p) => p.name.slice(0, 40)).join(', ')
+      : 'aucun';
 
-  contentBlocks.push({
+  blocks.push({
     type: 'text',
-    text: `Image actuelle provenant de la caméra "${cameraName}". Répertoire des proches connus :\n${knownDirectoryLines}${customPrompt}\n\nAnalyse cette image et réponds uniquement au format JSON demandé.`,
+    text: `Caméra : "${cameraName}". Proches enregistrés : ${namesList}. Identifie qui est présent sur l'image suivante. Réponds uniquement en JSON.`,
   });
-  contentBlocks.push({
+  blocks.push({
     type: 'image',
     mime_type: parsedImage.mimeType,
     data: parsedImage.base64,
@@ -173,12 +128,10 @@ export async function POST(req: NextRequest) {
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       system_instruction:
-        'Tu es Vigie Voix, un assistant de sécurité domestique francophone qui analyse les images de caméras Hik-Connect. Reste factuel, concis et prudent : ne prétends jamais reconnaître un visage avec certitude si la personne est floue, de dos ou cagoulée. Signale clairement les indices suspects (capuche ou visage masqué de nuit, observation insistante d’une serrure/portillon/vélo, escalade, effraction, colis abandonné, présence inhabituelle près d’une baie vitrée). Rédige un voiceMessage ultra clair en français naturel, directement lisible à voix haute.',
-      input: contentBlocks,
+        'Identifie brièvement qui est sur la caméra. Sois prudent : ne nomme un proche que si la photo correspond clairement. Réponds avec une voicePhrase ultra courte (ex. "Sophie est à la porte." ou "Inconnu devant Portail." ou "Alerte devant Cour."). Jamais de récit long.',
+      input: blocks,
       store: false,
-      generation_config: {
-        thinking_level: 'low',
-      },
+      generation_config: { thinking_level: 'low' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
@@ -188,74 +141,43 @@ export async function POST(req: NextRequest) {
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      return NextResponse.json(
-        { error: 'Aucune analyse retournée par le modèle. Réessayez.' },
-        { status: 502 }
-      );
+      return NextResponse.json({ error: 'Analyse vide.' }, { status: 502 });
     }
 
     const parsed = JSON.parse(rawText) as Record<string, unknown>;
     const matchType = normalizeMatchType(parsed.matchType);
-    const matchedNameRaw =
+    const riskLevel = normalizeRiskLevel(parsed.riskLevel);
+    const personNameRaw =
       typeof parsed.matchedPersonName === 'string'
         ? parsed.matchedPersonName.trim()
         : '';
+    const personName =
+      matchType === 'known' && personNameRaw ? personNameRaw : null;
 
-    const result: AnalysisResult = {
-      personDetected: Boolean(parsed.personDetected),
-      matchType,
-      matchedPersonName:
-        matchType === 'known' && matchedNameRaw.length > 0
-          ? matchedNameRaw
-          : null,
-      summary:
-        typeof parsed.summary === 'string' && parsed.summary.trim()
-          ? parsed.summary.trim()
-          : 'Analyse terminée.',
-      suspiciousSigns: Array.isArray(parsed.suspiciousSigns)
-        ? parsed.suspiciousSigns
-            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-            .slice(0, 5)
-        : [],
-      riskLevel: normalizeRiskLevel(parsed.riskLevel),
-      voiceMessage:
-        typeof parsed.voiceMessage === 'string' && parsed.voiceMessage.trim()
-          ? parsed.voiceMessage.trim()
-          : `Analyse terminée sur ${cameraName}.`,
-      recommendedAction:
-        typeof parsed.recommendedAction === 'string' && parsed.recommendedAction.trim()
-          ? parsed.recommendedAction.trim()
-          : 'Vérifier le direct dans Hik-Connect si nécessaire.',
-    };
+    const modelPhrase =
+      typeof parsed.voicePhrase === 'string' ? parsed.voicePhrase.trim() : '';
 
-    return NextResponse.json({ analysis: result });
+    const voicePhrase =
+      modelPhrase.length > 0 && modelPhrase.length <= 72
+        ? modelPhrase
+        : buildShortVoicePhrase({
+            personName,
+            matchType,
+            riskLevel,
+            cameraName,
+          });
+
+    return NextResponse.json({
+      analysis: {
+        personDetected: Boolean(parsed.personDetected),
+        matchType,
+        personName,
+        riskLevel,
+        voicePhrase,
+      },
+    });
   } catch (err: unknown) {
-    const message =
-      err instanceof Error ? err.message : 'Erreur inattendue lors de l’analyse.';
-    const lower = message.toLowerCase();
-
-    if (lower.includes('403') || lower.includes('permission') || lower.includes('api_key')) {
-      return NextResponse.json(
-        {
-          error:
-            'Accès refusé par le service IA. Vérifiez votre clé dans Settings > Secrets.',
-        },
-        { status: 403 }
-      );
-    }
-    if (lower.includes('429') || lower.includes('quota') || lower.includes('exhausted')) {
-      return NextResponse.json(
-        {
-          error:
-            'Limite de requêtes atteinte temporairement. Patientez quelques secondes avant de relancer.',
-        },
-        { status: 429 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: `Impossible d’analyser cette image : ${message}` },
-      { status: 500 }
-    );
+    const msg = err instanceof Error ? err.message : 'Erreur analyse.';
+    return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

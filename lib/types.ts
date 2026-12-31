@@ -1,88 +1,49 @@
-export type RiskLevel = 'normal' | 'attention' | 'critique';
+export type AppTab = 'cameras' | 'history' | 'people';
+
+export type StreamQuality = '102' | '101';
 
 export type MatchType = 'known' | 'unknown' | 'none';
 
-export type AppTab = 'cameras' | 'monitor' | 'journal' | 'people' | 'guide';
+export type RiskLevel = 'normal' | 'attention' | 'critique';
 
-export type SourceMode = 'import' | 'camera' | 'screen' | 'wifi' | 'samples';
-
-export type CameraConnectionType = 'phone' | 'wifi_direct' | 'bridge';
-
-export type CameraSchedule = 'always' | 'night' | 'day';
-
-export type CameraSensitivity = 'low' | 'normal' | 'high';
+export type CameraStatus = 'ok' | 'alert' | 'offline';
 
 export type GeminiVoiceName = 'Kore' | 'Charon' | 'Puck' | 'Fenrir' | 'Zephyr';
 
-export type VoiceEngineMode = 'ai' | 'browser';
-
-export type AlertFilter = 'all' | 'suspect' | 'unknown' | 'known';
-
-export interface CameraZone {
+export interface CameraConfig {
   id: string;
   name: string;
-  locationHint: string;
-  hikChannel: string;
-  connectionType?: CameraConnectionType;
-  wifiNetworkName?: string;
-  host?: string;
-  port?: number;
-  channelCode?: string;
-  username?: string;
-  streamUrl?: string;
-  armed?: boolean;
-  schedule?: CameraSchedule;
-  sensitivity?: CameraSensitivity;
-  voiceOnPersonOnly?: boolean;
-  customPrompt?: string;
-  previewImageUrl?: string;
+  relayUrl: string;
+  streamName: string;
+  quality: StreamQuality;
+  voiceEnabled: boolean;
+  status: CameraStatus;
+  lastSnapshotUrl?: string;
+  lastVisitAt?: string;
+  lastPersonLabel?: string;
 }
 
-export interface KnownPerson {
-  id: string;
-  name: string;
-  role: string;
-  visualNotes: string;
-  photoDataUrl?: string;
-  createdAt: string;
-}
-
-export interface AnalysisResult {
-  personDetected: boolean;
-  matchType: MatchType;
-  matchedPersonName: string | null;
-  summary: string;
-  suspiciousSigns: string[];
-  riskLevel: RiskLevel;
-  voiceMessage: string;
-  recommendedAction: string;
-}
-
-export interface SecurityAlert extends AnalysisResult {
+export interface VisitEvent {
   id: string;
   cameraId: string;
   cameraName: string;
   imageUrl: string;
   timestamp: string;
-  sourceLabel: string;
-  reviewed: boolean;
+  personName: string | null;
+  matchType: MatchType;
+  riskLevel: RiskLevel;
+  voicePhrase: string;
 }
 
-export interface VoiceSettings {
-  autoSpeak: boolean;
-  engine: VoiceEngineMode;
-  voiceName: GeminiVoiceName;
-  muted: boolean;
-  onlyAlertOnRisk: boolean;
-  intervalSeconds: number;
-  motionSensitivity: number;
-}
-
-export interface SampleScene {
+export interface KnownPerson {
   id: string;
-  cameraId: string;
-  cameraName: string;
-  title: string;
-  context: string;
-  imageUrl: string;
+  name: string;
+  photoDataUrl?: string;
+  createdAt: string;
+}
+
+export interface RelayCheckResponse {
+  ok: boolean;
+  errorMessage?: 'Relais éteint' | 'Mot de passe refusé' | 'Caméra introuvable';
+  snapshotDataUrl?: string;
 }

@@ -1,27 +1,18 @@
 @import "tailwindcss";
 
-@theme inline {
-  --font-display: var(--font-display), system-ui, sans-serif;
-  --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, monospace;
-}
-
 @layer base {
   html {
-    scroll-behavior: smooth;
+    background-color: #ffffff;
+    color: #111111;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+      Roboto, Helvetica, Arial, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    background-color: #f5f6f8;
-    color: #111827;
-  }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: var(--font-display);
+    background-color: #ffffff;
+    color: #111111;
+    overflow-x: hidden;
   }
 }
 
@@ -31,14 +22,4 @@
 
 .pb-safe {
   padding-bottom: max(env(safe-area-inset-bottom), 0px);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }

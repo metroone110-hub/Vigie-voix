@@ -1,50 +1,38 @@
 import type { Metadata, Viewport } from 'next';
-import { Plus_Jakarta_Sans, DM_Sans, IBM_Plex_Mono } from 'next/font/google';
 import './globals.css';
 
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
-const dmSans = DM_Sans({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-body',
-  display: 'swap',
-});
-
-const ibmPlexMono = IBM_Plex_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-mono',
-  display: 'swap',
-});
+export const viewport: Viewport = {
+  themeColor: '#FFFFFF',
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
-  title: 'Vigie Voix — IA vocale pour caméras Hik-Connect',
-  description:
-    'Analysez les captures et flux de vos caméras Hik-Connect depuis votre téléphone. Identifiez qui est là, détectez les comportements suspects et recevez une alerte vocale claire en français.',
+  title: 'Vigie Voix',
+  description: 'Caméras Hikvision en direct avec annonces vocales.',
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'default',
+    title: 'Vigie Voix',
+  },
+  icons: {
+    icon: [
+      { url: '/icon.svg', type: 'image/svg+xml' },
+      { url: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+    ],
+    apple: '/apple-touch-icon.png',
+  },
   openGraph: {
-    title: 'Vigie Voix — IA vocale pour caméras Hik-Connect',
-    description:
-      'Analysez les captures et flux de vos caméras Hik-Connect depuis votre téléphone avec alertes vocales intelligentes en français.',
+    title: 'Vigie Voix',
+    description: 'Caméras Hikvision en direct avec annonces vocales.',
     type: 'website',
   },
   twitter: {
-    card: 'summary_large_image',
-    title: 'Vigie Voix — IA vocale pour caméras Hik-Connect',
-    description:
-      'Assistant vocal IA pour vos caméras Hik-Connect directement sur téléphone.',
+    card: 'summary',
+    title: 'Vigie Voix',
+    description: 'Caméras Hikvision en direct avec annonces vocales.',
   },
-};
-
-export const viewport: Viewport = {
-  themeColor: '#F5F6F8',
-  width: 'device-width',
-  initialScale: 1,
 };
 
 export default function RootLayout({
@@ -53,13 +41,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html
-      lang="fr"
-      className={`${plusJakartaSans.variable} ${dmSans.variable} ${ibmPlexMono.variable}`}
-    >
+    <html lang="fr">
       <body
         suppressHydrationWarning
-        className="font-sans antialiased bg-[#F5F6F8] text-[#111827] selection:bg-[#0F4C81]/15 selection:text-[#0F4C81]"
+        className="bg-white text-[#111111] antialiased selection:bg-[#0B3B66]/15 selection:text-[#0B3B66]"
       >
         {children}
       </body>
