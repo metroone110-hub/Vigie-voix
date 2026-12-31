@@ -1,0 +1,6 @@
+{
+  "name": "Vigie Voix",
+  "description": "Assistant vocal IA pour analyser les captures et flux de vos caméras Hik-Connect directement depuis votre téléphone.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

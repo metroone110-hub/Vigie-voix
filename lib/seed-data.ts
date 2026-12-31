@@ -1,0 +1,225 @@
+import type {
+  CameraZone,
+  KnownPerson,
+  SampleScene,
+  SecurityAlert,
+  VoiceSettings,
+} from './types';
+
+export const DEFAULT_CAMERAS: CameraZone[] = [
+  {
+    id: 'cam-portail',
+    name: 'Portail entrée',
+    locationHint: 'Rue et interphone extérieur',
+    hikChannel: 'Canal 1 · Extérieur',
+    connectionType: 'wifi_direct',
+    wifiNetworkName: 'Wi-Fi caméra / Maison',
+    host: '192.168.1.64',
+    port: 80,
+    channelCode: '101',
+    username: 'admin',
+    armed: true,
+    schedule: 'always',
+    sensitivity: 'normal',
+    voiceOnPersonOnly: false,
+    customPrompt: 'Signaler les livreurs avec colis et toute personne qui s’attarde devant le portail.',
+    previewImageUrl: '/images/cam-portail.jpg',
+  },
+  {
+    id: 'cam-cour',
+    name: 'Cour arrière',
+    locationHint: 'Terrasse, baie vitrée et clôture',
+    hikChannel: 'Canal 2 · Jardin',
+    connectionType: 'wifi_direct',
+    wifiNetworkName: 'Wi-Fi caméra / Maison',
+    host: '192.168.1.64',
+    port: 80,
+    channelCode: '201',
+    username: 'admin',
+    armed: true,
+    schedule: 'night',
+    sensitivity: 'high',
+    voiceOnPersonOnly: true,
+    customPrompt: 'Alerter immédiatement si quelqu’un s’approche de la baie vitrée ou du vélo.',
+    previewImageUrl: '/images/cam-cour.jpg',
+  },
+  {
+    id: 'cam-garage',
+    name: 'Garage et allée',
+    locationHint: 'Allée voiture et portillon latéral',
+    hikChannel: 'Canal 3 · Allée',
+    connectionType: 'phone',
+    channelCode: '301',
+    armed: true,
+    schedule: 'always',
+    sensitivity: 'normal',
+    voiceOnPersonOnly: true,
+    customPrompt: 'Signaler tout véhicule stationné de façon inhabituelle ou personne près du portillon.',
+    previewImageUrl: '/images/cam-garage.jpg',
+  },
+  {
+    id: 'cam-entree',
+    name: 'Porche principal',
+    locationHint: 'Porte d’entrée et escaliers',
+    hikChannel: 'Canal 4 · Porche',
+    connectionType: 'phone',
+    channelCode: '401',
+    armed: true,
+    schedule: 'always',
+    sensitivity: 'normal',
+    voiceOnPersonOnly: false,
+    customPrompt: 'Annoncer calmement les proches qui rentrent.',
+    previewImageUrl: '/images/cam-entree.jpg',
+  },
+];
+
+export const DEFAULT_KNOWN_PEOPLE: KnownPerson[] = [
+  {
+    id: 'person-sophie',
+    name: 'Sophie',
+    role: 'Famille',
+    visualNotes:
+      'Femme d’environ 35 ans, cheveux châtains attachés, porte souvent un manteau beige ou des sacs de courses.',
+    createdAt: '2026-12-20T09:00:00.000Z',
+  },
+  {
+    id: 'person-karim',
+    name: 'Karim',
+    role: 'Livreur habituel',
+    visualNotes:
+      'Homme avec casquette et veste bleu marine, se présente au portail avec des colis carton.',
+    createdAt: '2026-12-22T14:30:00.000Z',
+  },
+];
+
+export const SAMPLE_SCENES: SampleScene[] = [
+  {
+    id: 'scene-portail',
+    cameraId: 'cam-portail',
+    cameraName: 'Portail entrée',
+    title: 'Livreur au portail',
+    context: 'Un homme en veste bleu marine sonne avec un colis en pleine journée.',
+    imageUrl: '/images/cam-portail.jpg',
+  },
+  {
+    id: 'scene-cour',
+    cameraId: 'cam-cour',
+    cameraName: 'Cour arrière',
+    title: 'Silhouette à la tombée de la nuit',
+    context: 'Personne à capuche passant le long de la clôture près du vélo.',
+    imageUrl: '/images/cam-cour.jpg',
+  },
+  {
+    id: 'scene-garage',
+    cameraId: 'cam-garage',
+    cameraName: 'Garage et allée',
+    title: 'Inconnu près du portillon',
+    context: 'Voiture garée en face et homme avec sac à dos observant le portillon.',
+    imageUrl: '/images/cam-garage.jpg',
+  },
+  {
+    id: 'scene-entree',
+    cameraId: 'cam-entree',
+    cameraName: 'Porche principal',
+    title: 'Arrivée devant la porte',
+    context: 'Femme en manteau camel rentrant avec deux sacs de courses.',
+    imageUrl: '/images/cam-entree.jpg',
+  },
+];
+
+export const DEFAULT_ALERTS: SecurityAlert[] = [
+  {
+    id: 'seed-cour-1',
+    cameraId: 'cam-cour',
+    cameraName: 'Cour arrière',
+    imageUrl: '/images/cam-cour.jpg',
+    timestamp: '2026-12-29T07:52:00.000Z',
+    sourceLabel: 'Capture exemple',
+    reviewed: false,
+    personDetected: true,
+    matchType: 'unknown',
+    matchedPersonName: null,
+    summary:
+      'Une personne vêtue d’une veste sombre à capuche marche près de la clôture à la tombée de la nuit, à proximité immédiate du vélo.',
+    suspiciousSigns: [
+      'Visage dissimulé par une capuche',
+      'Passage dans une zone privée peu éclairée',
+      'Proximité du vélo stationné',
+    ],
+    riskLevel: 'critique',
+    voiceMessage:
+      'Alerte sur Cour arrière. Une personne inconnue en capuche sombre longe la clôture près du vélo.',
+    recommendedAction:
+      'Ouvrir Hik-Connect en direct pour vérifier et allumer l’éclairage extérieur si besoin.',
+  },
+  {
+    id: 'seed-garage-2',
+    cameraId: 'cam-garage',
+    cameraName: 'Garage et allée',
+    imageUrl: '/images/cam-garage.jpg',
+    timestamp: '2026-12-29T06:40:00.000Z',
+    sourceLabel: 'Capture exemple',
+    reviewed: false,
+    personDetected: true,
+    matchType: 'unknown',
+    matchedPersonName: null,
+    summary:
+      'Un homme inconnu avec bonnet et sac à dos s’approche du portillon latéral pendant qu’une voiture reste garée en bord de rue.',
+    suspiciousSigns: [
+      'Personne penchée vers le portillon latéral',
+      'Véhicule à l’arrêt devant l’allée',
+    ],
+    riskLevel: 'attention',
+    voiceMessage:
+      'Attention sur Garage et allée. Un homme inconnu avec un sac à dos regarde le portillon latéral.',
+    recommendedAction:
+      'Vérifier que le portillon est bien verrouillé et surveiller la suite du passage.',
+  },
+  {
+    id: 'seed-portail-3',
+    cameraId: 'cam-portail',
+    cameraName: 'Portail entrée',
+    imageUrl: '/images/cam-portail.jpg',
+    timestamp: '2026-12-28T15:18:00.000Z',
+    sourceLabel: 'Capture exemple',
+    reviewed: true,
+    personDetected: true,
+    matchType: 'known',
+    matchedPersonName: 'Karim',
+    summary:
+      'Karim (livreur habituel) appuie sur l’interphone avec un colis carton en main.',
+    suspiciousSigns: [],
+    riskLevel: 'normal',
+    voiceMessage:
+      'Sur Portail entrée, c’est Karim avec un colis à l’interphone.',
+    recommendedAction: 'Répondre à l’interphone pour réceptionner le colis.',
+  },
+  {
+    id: 'seed-entree-4',
+    cameraId: 'cam-entree',
+    cameraName: 'Porche principal',
+    imageUrl: '/images/cam-entree.jpg',
+    timestamp: '2026-12-28T11:05:00.000Z',
+    sourceLabel: 'Capture exemple',
+    reviewed: true,
+    personDetected: true,
+    matchType: 'known',
+    matchedPersonName: 'Sophie',
+    summary:
+      'Sophie arrive tranquillement sur le porche avec deux sacs de courses et ouvre la porte.',
+    suspiciousSigns: [],
+    riskLevel: 'normal',
+    voiceMessage: 'Sur Porche principal, Sophie rentre avec les courses.',
+    recommendedAction: 'Aucune action nécessaire.',
+  },
+];
+
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  autoSpeak: true,
+  engine: 'ai',
+  voiceName: 'Kore',
+  muted: false,
+  onlyAlertOnRisk: false,
+  intervalSeconds: 12,
+  motionSensitivity: 10,
+};
