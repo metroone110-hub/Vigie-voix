@@ -12,6 +12,7 @@ import {
   buildGo2RtcUrls,
   formatPersonLabel,
   formatTimeShort,
+  isPrivateLanUrl,
 } from '@/lib/relay';
 import type {
   CameraConfig,
@@ -66,6 +67,8 @@ export default function LiveCameraView({
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const isLocalRelay = Boolean(urls && isPrivateLanUrl(urls.baseUrl));
+
   const diagnoseRelay = useCallback(async () => {
     if (!urls) {
       setErrorMsg('Relais éteint');
@@ -73,6 +76,15 @@ export default function LiveCameraView({
       onUpdateStatus(camera.id, 'offline');
       return;
     }
+
+    // Never send private LAN IPs (192.168.x.x) to the cloud server
+    if (isPrivateLanUrl(urls.baseUrl)) {
+      setErrorMsg('Relais éteint');
+      setMode('error');
+      onUpdateStatus(camera.id, 'offline');
+      return;
+    }
+
     try {
       const res = await fetch('/api/relay/test', {
         method: 'POST',
@@ -353,13 +365,25 @@ export default function LiveCameraView({
             <span className="text-[16px] font-semibold text-[#B91C1C]">
               {errorMsg ?? 'Relais éteint'}
             </span>
-            <button
-              type="button"
-              onClick={() => void diagnoseRelay()}
-              className="h-10 px-4 rounded-lg bg-[#0B3B66] text-white text-[14px] font-medium"
-            >
-              Réessayer
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void diagnoseRelay()}
+                className="h-10 px-4 rounded-lg bg-[#0B3B66] text-white text-[14px] font-medium"
+              >
+                Réessayer
+              </button>
+              {isLocalRelay && urls && (
+                <a
+                  href={urls.streamHtmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center h-10 px-4 rounded-lg border border-[#0B3B66] bg-white text-[#0B3B66] text-[14px] font-medium"
+                >
+                  Ouvrir le relais
+                </a>
+              )}
+            </div>
           </div>
         )}
       </div>

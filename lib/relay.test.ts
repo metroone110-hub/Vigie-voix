@@ -3,26 +3,31 @@ import assert from 'node:assert/strict';
 import {
   buildGo2RtcUrls,
   buildGo2RtcYaml,
+  buildHikvisionChannelCode,
   buildShortVoicePhrase,
   classifyRelayError,
   formatPersonLabel,
   formatVisitLine,
   groupVisitsByDay,
+  isPrivateLanUrl,
   isPublicHttpsHost,
   normalizeRelayBaseUrl,
   slugifyStreamName,
 } from './relay';
 import type { VisitEvent } from './types';
 
-test('normalizeRelayBaseUrl cleans URLs and blocks unsafe schemes', () => {
+test('normalizeRelayBaseUrl cleans URLs and defaults bare LAN IPs to http://', () => {
   assert.equal(normalizeRelayBaseUrl('cam.mondomaine.com/'), 'https://cam.mondomaine.com');
   assert.equal(normalizeRelayBaseUrl('https://cam.example.com///'), 'https://cam.example.com');
+  assert.equal(normalizeRelayBaseUrl('192.168.1.50:1984/'), 'http://192.168.1.50:1984');
   assert.equal(normalizeRelayBaseUrl('javascript:alert(1)'), null);
   assert.equal(normalizeRelayBaseUrl('data:text/html,hi'), null);
   assert.equal(normalizeRelayBaseUrl(''), null);
+  assert.equal(isPrivateLanUrl('http://192.168.1.50:1984'), true);
+  assert.equal(isPrivateLanUrl('https://cam.example.com'), false);
 });
 
-test('buildGo2RtcUrls constructs snapshot, HLS, and MSE WebSocket endpoints', () => {
+test('buildGo2RtcUrls constructs snapshot, HLS, MSE, MP4, and stream HTML endpoints', () => {
   const urls = buildGo2RtcUrls('https://cam.example.com/', 'portail');
   assert.deepEqual(urls, {
     baseUrl: 'https://cam.example.com',
@@ -30,6 +35,7 @@ test('buildGo2RtcUrls constructs snapshot, HLS, and MSE WebSocket endpoints', ()
     hlsUrl: 'https://cam.example.com/api/stream.m3u8?src=portail',
     mseWsUrl: 'wss://cam.example.com/api/ws?src=portail',
     mp4Url: 'https://cam.example.com/api/stream.mp4?src=portail',
+    streamHtmlUrl: 'https://cam.example.com/stream.html?src=portail',
   });
 });
 
@@ -124,9 +130,12 @@ test('groupVisitsByDay orders newest first and groups by day', () => {
   assert.equal(grouped[1].label, 'Hier');
 });
 
-test('buildGo2RtcYaml builds exact Hikvision RTSP stream with channel 102 or 101', () => {
+test('buildGo2RtcYaml builds exact Hikvision RTSP stream with NVR/DVR channel numbers', () => {
   assert.equal(slugifyStreamName('Portail entrée'), 'portail_entree');
-  const yaml = buildGo2RtcYaml('Portail', '102');
-  assert.ok(yaml.includes('rtsp://admin:MOT_DE_PASSE@IP_CAMERA:554/Streaming/Channels/102'));
+  assert.equal(buildHikvisionChannelCode(1, '102'), '102');
+  assert.equal(buildHikvisionChannelCode(2, '101'), '201');
+  assert.equal(buildHikvisionChannelCode(3, '102'), '302');
+  const yaml = buildGo2RtcYaml('Bureau', '102', 2);
+  assert.ok(yaml.includes('rtsp://admin:MOT_DE_PASSE@IP_CAMERA:554/Streaming/Channels/202'));
   assert.ok(!yaml.includes('Hik-Connect'));
 });

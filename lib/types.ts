@@ -16,6 +16,8 @@ export interface CameraConfig {
   relayUrl: string;
   streamName: string;
   quality: StreamQuality;
+  connectionMode?: 'local' | 'remote';
+  channelNumber?: number;
   voiceEnabled: boolean;
   status: CameraStatus;
   lastSnapshotUrl?: string;

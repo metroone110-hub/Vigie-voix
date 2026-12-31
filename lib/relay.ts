@@ -11,19 +11,36 @@ export interface Go2RtcUrls {
   hlsUrl: string;
   mseWsUrl: string;
   mp4Url: string;
+  streamHtmlUrl: string;
 }
 
 /**
  * Accepts http/https relay URLs and strips trailing slashes and path noise.
  * Rejects dangerous schemes (javascript:, data:, file:, etc.).
  */
+function isBarePrivateHost(raw: string): boolean {
+  const hostPart = raw.split('/')[0].split(':')[0].toLowerCase();
+  if (!hostPart) return false;
+  if (hostPart === 'localhost' || hostPart.endsWith('.local')) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostPart);
+  if (!ipv4) return false;
+  const [a, b] = [Number(ipv4[1]), Number(ipv4[2])];
+  if (a === 10 || a === 127) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 169 && b === 254) return true;
+  return false;
+}
+
 export function normalizeRelayBaseUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
   const candidate = /^https?:\/\//i.test(trimmed)
     ? trimmed
-    : `https://${trimmed}`;
+    : isBarePrivateHost(trimmed)
+      ? `http://${trimmed}`
+      : `https://${trimmed}`;
 
   try {
     const parsed = new URL(candidate);
@@ -65,7 +82,21 @@ export function buildGo2RtcUrls(
     hlsUrl: `${baseUrl}/api/stream.m3u8?src=${safeStream}`,
     mseWsUrl: `${wsBase}/api/ws?src=${safeStream}`,
     mp4Url: `${baseUrl}/api/stream.mp4?src=${safeStream}`,
+    streamHtmlUrl: `${baseUrl}/stream.html?src=${safeStream}`,
   };
+}
+
+export function isPrivateLanUrl(urlString: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(urlString);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  return isBarePrivateHost(parsed.hostname);
 }
 
 /**
@@ -256,14 +287,25 @@ export function groupVisitsByDay(
   }));
 }
 
-export function buildGo2RtcYaml(
-  streamName: string,
+export function buildHikvisionChannelCode(
+  cameraNumber = 1,
   quality: StreamQuality = '102'
 ): string {
+  const num = Math.max(1, Math.min(32, Math.floor(cameraNumber || 1)));
+  const sub = quality === '101' ? '01' : '02';
+  return `${num}${sub}`;
+}
+
+export function buildGo2RtcYaml(
+  streamName: string,
+  quality: StreamQuality = '102',
+  cameraNumber = 1
+): string {
   const safeName = slugifyStreamName(streamName);
+  const channel = buildHikvisionChannelCode(cameraNumber, quality);
   return `streams:
   ${safeName}:
-    - rtsp://admin:MOT_DE_PASSE@IP_CAMERA:554/Streaming/Channels/${quality}
+    - rtsp://admin:MOT_DE_PASSE@IP_CAMERA:554/Streaming/Channels/${channel}
     - ffmpeg:${safeName}#video=h264
 
 api:

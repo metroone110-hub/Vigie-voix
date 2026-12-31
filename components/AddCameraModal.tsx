@@ -3,7 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Copy, Trash2, X } from 'lucide-react';
 import {
+  buildGo2RtcUrls,
   buildGo2RtcYaml,
+  buildHikvisionChannelCode,
+  isPrivateLanUrl,
   normalizeRelayBaseUrl,
   slugifyStreamName,
 } from '@/lib/relay';
@@ -34,6 +37,8 @@ export default function AddCameraModal({
   const [quality, setQuality] = useState<StreamQuality>('102');
   const [relayUrl, setRelayUrl] = useState('');
   const [streamName, setStreamName] = useState('');
+  const [connectionMode, setConnectionMode] = useState<'local' | 'remote'>('local');
+  const [channelNumber, setChannelNumber] = useState<number>(1);
   const [voiceEnabled, setVoiceEnabled] = useState(true);
   const [showHelp, setShowHelp] = useState(false);
   const [copiedYaml, setCopiedYaml] = useState(false);
@@ -42,6 +47,7 @@ export default function AddCameraModal({
   const [testError, setTestError] = useState<string | null>(null);
   const [testSnapshot, setTestSnapshot] = useState<string | null>(null);
   const [testSucceeded, setTestSucceeded] = useState(false);
+  const [localMixedBlocked, setLocalMixedBlocked] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
@@ -54,6 +60,15 @@ export default function AddCameraModal({
       setQuality(editingCamera?.quality ?? '102');
       setRelayUrl(editingCamera?.relayUrl ?? '');
       setStreamName(editingCamera?.streamName ?? '');
+      setConnectionMode(
+        editingCamera?.connectionMode ??
+          (editingCamera?.relayUrl && isPrivateLanUrl(editingCamera.relayUrl)
+            ? 'local'
+            : editingCamera?.relayUrl
+              ? 'remote'
+              : 'local')
+      );
+      setChannelNumber(editingCamera?.channelNumber ?? 1);
       setVoiceEnabled(editingCamera?.voiceEnabled ?? true);
       setShowHelp(false);
       setCopiedYaml(false);
@@ -61,6 +76,7 @@ export default function AddCameraModal({
       setTestError(null);
       setTestSnapshot(editingCamera?.lastSnapshotUrl ?? null);
       setTestSucceeded(false);
+      setLocalMixedBlocked(false);
       setConfirmDelete(false);
     });
     return () => {
@@ -73,8 +89,12 @@ export default function AddCameraModal({
   }, [streamName, name]);
 
   const yamlSnippet = useMemo(() => {
-    return buildGo2RtcYaml(effectiveStreamName, quality);
-  }, [effectiveStreamName, quality]);
+    return buildGo2RtcYaml(effectiveStreamName, quality, channelNumber);
+  }, [effectiveStreamName, quality, channelNumber]);
+
+  const activeChannelCode = useMemo(() => {
+    return buildHikvisionChannelCode(channelNumber, quality);
+  }, [channelNumber, quality]);
 
   if (!isOpen) return null;
 
@@ -82,16 +102,74 @@ export default function AddCameraModal({
   const normalizedRelay = normalizeRelayBaseUrl(relayUrl);
   const canGoStep3 = Boolean(normalizedRelay);
 
+  const isLocalTarget =
+    connectionMode === 'local' ||
+    (normalizedRelay ? isPrivateLanUrl(normalizedRelay) : false);
+  const localUrls = normalizedRelay
+    ? buildGo2RtcUrls(normalizedRelay, effectiveStreamName)
+    : null;
+
+  async function probeLocalRelayImage(snapshotUrl: string): Promise<boolean> {
+    return new Promise((resolve) => {
+      const img = new window.Image();
+      const timer = window.setTimeout(() => {
+        img.src = '';
+        resolve(false);
+      }, 4500);
+      img.onload = () => {
+        window.clearTimeout(timer);
+        resolve(true);
+      };
+      img.onerror = () => {
+        window.clearTimeout(timer);
+        resolve(false);
+      };
+      img.referrerPolicy = 'no-referrer';
+      img.src = `${snapshotUrl}${snapshotUrl.includes('?') ? '&' : '?'}t=${Date.now()}`;
+    });
+  }
+
   async function runTest() {
     if (!normalizedRelay) {
       setTestError('Relais éteint');
       setTestSucceeded(false);
+      setLocalMixedBlocked(false);
       return;
     }
 
     setTesting(true);
     setTestError(null);
     setTestSucceeded(false);
+    setLocalMixedBlocked(false);
+
+    // Local Wi-Fi relay check runs directly from the user's phone browser
+    if (isPrivateLanUrl(normalizedRelay) || connectionMode === 'local') {
+      const urls = buildGo2RtcUrls(normalizedRelay, effectiveStreamName);
+      if (!urls) {
+        setTestError('Relais éteint');
+        setTesting(false);
+        return;
+      }
+
+      const pageIsHttps =
+        typeof window !== 'undefined' && window.location.protocol === 'https:';
+      const relayIsHttp = urls.baseUrl.startsWith('http://');
+
+      const loaded = await probeLocalRelayImage(urls.snapshotUrl);
+      if (loaded) {
+        setTestSnapshot(urls.snapshotUrl);
+        setTestSucceeded(true);
+        setTestError(null);
+        setLocalMixedBlocked(false);
+      } else {
+        setTestSnapshot(null);
+        setTestSucceeded(false);
+        setTestError('Relais éteint');
+        setLocalMixedBlocked(pageIsHttps && relayIsHttp);
+      }
+      setTesting(false);
+      return;
+    }
 
     try {
       const res = await fetch('/api/relay/test', {
@@ -131,6 +209,8 @@ export default function AddCameraModal({
       relayUrl: normalizedRelay,
       streamName: effectiveStreamName,
       quality,
+      connectionMode: isLocalTarget ? 'local' : 'remote',
+      channelNumber,
       voiceEnabled,
       status: testError ? 'offline' : editingCamera?.status === 'alert' ? 'alert' : 'ok',
       lastSnapshotUrl: testSnapshot ?? editingCamera?.lastSnapshotUrl,
@@ -337,6 +417,31 @@ export default function AddCameraModal({
 
         {step === 2 && (
           <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConnectionMode('local')}
+                className={`h-10 rounded-lg border text-[14px] font-medium ${
+                  connectionMode === 'local'
+                    ? 'border-[#0B3B66] bg-[#0B3B66] text-white'
+                    : 'border-[#D1D5DB] bg-white text-[#111111]'
+                }`}
+              >
+                Wi-Fi local
+              </button>
+              <button
+                type="button"
+                onClick={() => setConnectionMode('remote')}
+                className={`h-10 rounded-lg border text-[14px] font-medium ${
+                  connectionMode === 'remote'
+                    ? 'border-[#0B3B66] bg-[#0B3B66] text-white'
+                    : 'border-[#D1D5DB] bg-white text-[#111111]'
+                }`}
+              >
+                À distance
+              </button>
+            </div>
+
             <div>
               <label
                 htmlFor="cam-relay-input"
@@ -346,10 +451,21 @@ export default function AddCameraModal({
               </label>
               <input
                 id="cam-relay-input"
-                type="url"
+                type="text"
                 value={relayUrl}
-                onChange={(e) => setRelayUrl(e.target.value)}
-                placeholder="https://relais.mon-domaine.fr"
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setRelayUrl(val);
+                  const norm = normalizeRelayBaseUrl(val);
+                  if (norm && isPrivateLanUrl(norm)) {
+                    setConnectionMode('local');
+                  }
+                }}
+                placeholder={
+                  connectionMode === 'local'
+                    ? 'http://192.168.1.50:1984'
+                    : 'https://relais.mon-domaine.fr'
+                }
                 autoComplete="off"
                 inputMode="url"
                 className="w-full h-11 px-3 rounded-lg border border-[#D1D5DB] text-[15px] text-[#111111] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#0B3B66]"
@@ -395,6 +511,29 @@ export default function AddCameraModal({
                     <code className="font-mono text-[#111111]">go2rtc.yaml</code>{' '}
                     sur votre relais. Jamais ici.
                   </p>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium text-[#4B5563]">
+                      Caméra sur la boîte (canal {activeChannelCode})
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4].map((num) => (
+                        <button
+                          key={num}
+                          type="button"
+                          onClick={() => setChannelNumber(num)}
+                          className={`w-7 h-7 rounded-md border text-[12px] font-medium tabular-nums ${
+                            channelNumber === num
+                              ? 'border-[#0B3B66] bg-[#0B3B66] text-white'
+                              : 'border-[#D1D5DB] bg-white text-[#111111]'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="bg-[#F3F4F6] rounded-lg overflow-hidden">
                     <div className="flex items-center justify-between px-3 py-1.5 border-b border-[#E5E7EB]">
                       <span className="text-[12px] font-medium text-[#4B5563] font-mono">
@@ -479,9 +618,28 @@ export default function AddCameraModal({
               </p>
             )}
 
+            {localMixedBlocked && localUrls && !testing && (
+              <div className="space-y-2 text-[13px] text-[#4B5563]">
+                <p>
+                  iPhone bloque <code className="font-mono text-[#111111]">http://</code>{' '}
+                  dans une page <code className="font-mono text-[#111111]">https://</code>.
+                </p>
+                <a
+                  href={localUrls.streamHtmlUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center h-9 px-3 rounded-lg border border-[#0B3B66] text-[#0B3B66] text-[13px] font-medium"
+                >
+                  Ouvrir le relais
+                </a>
+              </div>
+            )}
+
             <div className="flex items-center justify-between text-[13px] text-[#4B5563] border-t border-[#E5E7EB] pt-3">
               <span>{name.trim()}</span>
-              <span className="tabular-nums">Flux {quality}</span>
+              <span className="tabular-nums">
+                {isLocalTarget ? 'Wi-Fi local' : 'À distance'} · Canal {activeChannelCode}
+              </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2">
